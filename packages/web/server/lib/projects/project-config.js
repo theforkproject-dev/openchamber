@@ -6,6 +6,9 @@ const MAX_TASK_NAME_LENGTH = 80;
 const MAX_TASK_PROMPT_LENGTH = 20_000;
 const MAX_CRON_LENGTH = 200;
 const MAX_LAST_ERROR_LENGTH = 2_000;
+const MAX_PROJECT_NOTES_LENGTH = 3_000;
+const MAX_PROJECT_TODO_TEXT_LENGTH = 120;
+const MAX_PROJECT_PLAN_PATH_LENGTH = 2_000;
 
 const asNonEmptyString = (value) => {
   if (typeof value !== 'string') {
@@ -21,6 +24,51 @@ const clampLength = (value, maxLength) => {
   }
   return value.length > maxLength ? value.slice(0, maxLength) : value;
 };
+
+const normalizeProjectNotes = (value) => clampLength(typeof value === 'string' ? value : '', MAX_PROJECT_NOTES_LENGTH);
+
+const normalizeProjectTodos = (value) => {
+  if (!Array.isArray(value)) return [];
+  const items = [];
+  const seen = new Set();
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') continue;
+    const id = asNonEmptyString(entry.id);
+    if (!id || seen.has(id)) continue;
+    const text = clampLength(asNonEmptyString(entry.text) || '', MAX_PROJECT_TODO_TEXT_LENGTH);
+    if (!text) continue;
+    const createdAt = typeof entry.createdAt === 'number' && Number.isFinite(entry.createdAt)
+      ? Math.max(0, Math.round(entry.createdAt))
+      : Date.now();
+    seen.add(id);
+    items.push({ id, text, completed: entry.completed === true, createdAt });
+  }
+  return items;
+};
+
+const normalizeProjectPlanFiles = (value) => {
+  if (!Array.isArray(value)) return [];
+  const items = [];
+  const seen = new Set();
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') continue;
+    const id = asNonEmptyString(entry.id);
+    const planPath = clampLength(asNonEmptyString(entry.path) || '', MAX_PROJECT_PLAN_PATH_LENGTH);
+    if (!id || !planPath || seen.has(id)) continue;
+    const createdAt = typeof entry.createdAt === 'number' && Number.isFinite(entry.createdAt)
+      ? Math.max(0, Math.round(entry.createdAt))
+      : Date.now();
+    seen.add(id);
+    items.push({ id, path: planPath, createdAt });
+  }
+  return items;
+};
+
+const normalizeProjectContext = (config) => ({
+  notes: normalizeProjectNotes(config?.projectNotes ?? config?.notes),
+  todos: normalizeProjectTodos(config?.projectTodos ?? config?.todos),
+  plans: normalizeProjectPlanFiles(config?.projectPlanFiles ?? config?.plans),
+});
 
 const normalizeStatus = (value) => {
   if (value === 'running' || value === 'success' || value === 'error' || value === 'idle') {
@@ -409,7 +457,7 @@ export const createProjectConfigRuntime = (deps) => {
     };
   };
 
-  const writeProjectConfigToDisk = async (projectID, config) => {
+  const writeMergedProjectConfigToDisk = async (projectID, updates) => {
     const filePath = resolveProjectConfigPath(projectID);
     const parentDirectory = path.dirname(filePath);
     const temporaryPath = `${filePath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -417,13 +465,22 @@ export const createProjectConfigRuntime = (deps) => {
     const existing = await readRawProjectConfigFromDisk(projectID);
     const merged = {
       ...existing,
+      ...(updates && typeof updates === 'object' ? updates : {}),
       version: PROJECT_CONFIG_VERSION,
-      scheduledTasks: Array.isArray(config?.scheduledTasks) ? config.scheduledTasks : [],
+      scheduledTasks: Array.isArray(updates?.scheduledTasks)
+        ? updates.scheduledTasks
+        : (Array.isArray(existing.scheduledTasks) ? existing.scheduledTasks : []),
     };
 
     await fsPromises.mkdir(parentDirectory, { recursive: true });
     await fsPromises.writeFile(temporaryPath, JSON.stringify(merged, null, 2), 'utf8');
     await fsPromises.rename(temporaryPath, filePath);
+  };
+
+  const writeProjectConfigToDisk = async (projectID, config) => {
+    await writeMergedProjectConfigToDisk(projectID, {
+      scheduledTasks: Array.isArray(config?.scheduledTasks) ? config.scheduledTasks : [],
+    });
   };
 
   const withProjectWriteLock = async (projectID, mutate) => {
@@ -451,6 +508,31 @@ export const createProjectConfigRuntime = (deps) => {
   const listScheduledTasks = async (projectID) => {
     const config = await readProjectConfigFromDisk(projectID);
     return config.scheduledTasks;
+  };
+
+  const getProjectContext = async (projectID) => {
+    const raw = await readRawProjectConfigFromDisk(projectID);
+    return normalizeProjectContext(raw);
+  };
+
+  const updateProjectContext = async (projectID, input) => {
+    return withProjectWriteLock(projectID, async () => {
+      const raw = await readRawProjectConfigFromDisk(projectID);
+      const current = normalizeProjectContext(raw);
+      const incoming = input && typeof input === 'object' ? input : {};
+      const next = normalizeProjectContext({
+        projectNotes: Object.prototype.hasOwnProperty.call(incoming, 'notes') ? incoming.notes : current.notes,
+        projectTodos: Object.prototype.hasOwnProperty.call(incoming, 'todos') ? incoming.todos : current.todos,
+        projectPlanFiles: Object.prototype.hasOwnProperty.call(incoming, 'plans') ? incoming.plans : current.plans,
+      });
+
+      await writeMergedProjectConfigToDisk(projectID, {
+        projectNotes: next.notes,
+        projectTodos: next.todos,
+        projectPlanFiles: next.plans,
+      });
+      return next;
+    });
   };
 
   const upsertScheduledTask = async (projectID, taskInput) => {
@@ -560,6 +642,8 @@ export const createProjectConfigRuntime = (deps) => {
   };
 
   return {
+    getProjectContext,
+    updateProjectContext,
     listScheduledTasks,
     upsertScheduledTask,
     deleteScheduledTask,

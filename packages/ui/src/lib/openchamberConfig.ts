@@ -143,6 +143,64 @@ const postJson = async <T>(url: string, body: unknown): Promise<{ ok: boolean; d
   }
 };
 
+const putJson = async <T>(url: string, body: unknown): Promise<{ ok: boolean; data: T | null }> => {
+  try {
+    const response = await fetch(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      return { ok: false, data: null };
+    }
+    const data = (await response.json().catch(() => null)) as T | null;
+    return { ok: true, data };
+  } catch {
+    return { ok: false, data: null };
+  }
+};
+
+const shouldUseServerProjectContext = (): boolean => getRegisteredRuntimeAPIs()?.runtime?.platform === 'web' || !getRuntimeFilesAPI();
+
+const getProjectContextApiUrl = (project: ProjectRef): string | null => {
+  const projectId = typeof project?.id === 'string' && project.id.trim().length > 0
+    ? project.id.trim()
+    : resolveConfigProjectId(project);
+  return projectId ? `${getBaseUrl()}/projects/${encodeURIComponent(projectId)}/context` : null;
+};
+
+const readProjectContextFromServer = async (project: ProjectRef): Promise<OpenChamberProjectContextData | null> => {
+  if (!shouldUseServerProjectContext()) {
+    return null;
+  }
+  const url = getProjectContextApiUrl(project);
+  if (!url) {
+    return null;
+  }
+  try {
+    const response = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+    if (!response.ok) {
+      return null;
+    }
+    const payload = await response.json().catch(() => null);
+    return sanitizeProjectContextData(payload);
+  } catch {
+    return null;
+  }
+};
+
+const saveProjectContextToServer = async (project: ProjectRef, value: Partial<OpenChamberProjectContextData>): Promise<boolean> => {
+  if (!shouldUseServerProjectContext()) {
+    return false;
+  }
+  const url = getProjectContextApiUrl(project);
+  if (!url) {
+    return false;
+  }
+  const res = await putJson<OpenChamberProjectContextData>(url, value);
+  return Boolean(res.ok);
+};
+
 const mkdirp = async (path: string): Promise<boolean> => {
   const runtimeFiles = getRuntimeFilesAPI();
   if (runtimeFiles?.createDirectory) {
@@ -722,6 +780,11 @@ export async function saveProjectDraftStarters(project: ProjectRef, starters: Dr
 }
 
 export async function getProjectNotesAndTodos(project: ProjectRef): Promise<OpenChamberProjectNotesTodos> {
+  const serverContext = await readProjectContextFromServer(project);
+  if (serverContext) {
+    return sanitizeProjectNotesAndTodos(serverContext);
+  }
+
   const config = await readOpenChamberConfig(project);
   return sanitizeProjectNotesAndTodos({
     notes: config?.projectNotes,
@@ -738,6 +801,10 @@ export async function saveProjectNotesAndTodos(
     todos: value.todos,
   });
 
+  if (await saveProjectContextToServer(project, sanitized)) {
+    return true;
+  }
+
   return updateOpenChamberConfig(project, {
     projectNotes: sanitized.notes,
     projectTodos: sanitized.todos,
@@ -745,6 +812,11 @@ export async function saveProjectNotesAndTodos(
 }
 
 export async function getProjectContextData(project: ProjectRef): Promise<OpenChamberProjectContextData> {
+  const serverContext = await readProjectContextFromServer(project);
+  if (serverContext) {
+    return serverContext;
+  }
+
   const config = await readOpenChamberConfig(project);
   return sanitizeProjectContextData({
     notes: config?.projectNotes,
@@ -753,7 +825,12 @@ export async function getProjectContextData(project: ProjectRef): Promise<OpenCh
   });
 }
 
-async function getProjectPlanFiles(project: ProjectRef): Promise<OpenChamberProjectPlanFileLink[]> {
+export async function getProjectPlanFiles(project: ProjectRef): Promise<OpenChamberProjectPlanFileLink[]> {
+  const serverContext = await readProjectContextFromServer(project);
+  if (serverContext) {
+    return serverContext.plans;
+  }
+
   const config = await readOpenChamberConfig(project);
   return sanitizeProjectPlanFileLinks(config?.projectPlanFiles);
 }
@@ -763,6 +840,10 @@ async function saveProjectPlanFiles(
   value: OpenChamberProjectPlanFileLink[]
 ): Promise<boolean> {
   const sanitized = sanitizeProjectPlanFileLinks(value);
+  if (await saveProjectContextToServer(project, { plans: sanitized })) {
+    return true;
+  }
+
   return updateOpenChamberConfig(project, {
     projectPlanFiles: sanitized,
   });
