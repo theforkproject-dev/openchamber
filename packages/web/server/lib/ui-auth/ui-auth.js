@@ -546,6 +546,25 @@ export const createUiAuth = ({
       return null;
     };
 
+    const clearSessionCookie = (req, res) => {
+      const secure = isSecureRequest(req);
+      const header = buildCookie({
+        name: cookieName,
+        value: '',
+        maxAge: 0,
+        secure,
+      });
+      res.setHeader('Set-Cookie', header);
+    };
+
+    const handleSessionDestroy = (req, res) => {
+      clearSessionCookie(req, res);
+      if (req.headers.accept?.includes('application/json')) {
+        return res.json({ authenticated: false });
+      }
+      return res.redirect('/');
+    };
+
     return {
       enabled: false,
       requireAuth,
@@ -577,6 +596,7 @@ export const createUiAuth = ({
         res.setHeader('Cache-Control', 'no-store');
         return res.json(issueUrlAuthTokenForSession(sessionToken));
       },
+      handleSessionDestroy,
       handlePasskeyStatus: (_req, res) => {
         res.json({ enabled: false, hasPasskeys: false, passkeyCount: 0, rpID: null });
       },
@@ -842,6 +862,14 @@ export const createUiAuth = ({
     });
   };
 
+  const handleSessionDestroy = (req, res) => {
+    clearSessionCookie(req, res);
+    if (req.headers.accept?.includes('application/json')) {
+      return res.json({ authenticated: false });
+    }
+    return res.redirect('/');
+  };
+
   const respondPasskeyError = (res, error) => {
     const statusCode = typeof error?.statusCode === 'number' ? error.statusCode : 400;
     res.status(statusCode).json({ error: error?.message || 'Passkey request failed' });
@@ -961,6 +989,7 @@ export const createUiAuth = ({
     handleSessionStatus,
     handleSessionCreate,
     handleUrlAuthToken,
+    handleSessionDestroy,
     handlePasskeyStatus,
     handlePasskeyRegistrationOptions,
     handlePasskeyRegistrationVerify,

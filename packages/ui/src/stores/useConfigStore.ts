@@ -23,7 +23,6 @@ import { normalizePath } from "@/lib/pathNormalization";
 import { getSyncConfig, subscribeToSyncConfigChanges } from "@/sync/sync-refs";
 import { getRuntimeKey } from "@/lib/runtime-switch";
 
-const MODELS_DEV_API_URL = "https://models.dev/api.json";
 const MODELS_DEV_PROXY_URL = "/api/openchamber/models-metadata";
 
 const FALLBACK_PROVIDER_ID = "opencode";
@@ -605,7 +604,7 @@ const fetchModelsDevMetadata = async (): Promise<Map<string, ModelMetadata>> => 
         return new Map();
     }
 
-    const sources = [MODELS_DEV_PROXY_URL, MODELS_DEV_API_URL];
+    const sources = [MODELS_DEV_PROXY_URL];
 
     for (const source of sources) {
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : undefined;

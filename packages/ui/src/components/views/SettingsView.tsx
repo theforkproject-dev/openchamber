@@ -47,7 +47,10 @@ import { useI18n } from '@/lib/i18n';
 import { Icon } from "@/components/icon/Icon";
 import type { IconName } from "@/components/icon/icons";
 import { McpIcon } from '@/components/icons/McpIcon';
+import { isAttexaSdeUiMode } from '@/lib/attexa/sdeMode';
 import { reloadOpenCodeConfiguration } from '@/stores/useAgentsStore';
+import { SettingsSidebarLayout } from '@/components/sections/shared/SettingsSidebarLayout';
+import { SettingsSidebarItem } from '@/components/sections/shared/SettingsSidebarItem';
 import {
   SETTINGS_PAGE_METADATA,
   getSettingsPageMeta,
@@ -111,6 +114,27 @@ const pageOrder: SettingsPageSlug[] = [
 ];
 
 const NAV_GROUP_ORDER = ['general', 'projects', 'opencode', 'content'] as const;
+
+const sdeSettingsAllowlist = new Set<SettingsPageSlug>([
+  'home',
+  'appearance',
+  'chat',
+  'notifications',
+  'sessions',
+  'shortcuts',
+  'git',
+  'magic-prompts',
+  'snippets',
+  'projects',
+  'agents',
+  'behavior',
+  'commands',
+  'mcp',
+  'plugins',
+  'providers',
+  'skills.installed',
+  'skills.catalog',
+]);
 
 const SNIPPETS_SETTINGS_ICON = { icon: 'chat-thread' } as const;
 const ADD_PROVIDER_SETTINGS_ID = '__add_provider__';
@@ -230,6 +254,205 @@ export function getSettingsNavIcon(slug: SettingsPageSlug): IconName | null {
   }
 }
 
+const SettingsHome: React.FC<{ onOpen: (slug: SettingsPageSlug) => void; sdeMode?: boolean }> = ({ onOpen, sdeMode = false }) => {
+  const { t } = useI18n();
+  return (
+    <div className="h-full overflow-auto">
+      <div className="mx-auto w-full max-w-3xl px-6 py-6 space-y-6">
+        <div className="space-y-1">
+          <h1 className="typography-ui-header font-semibold text-foreground">{t('settings.view.home.title')}</h1>
+          <p className="typography-ui text-muted-foreground">{t('settings.view.home.description')}</p>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => onOpen('providers')}
+            className={cn(
+              'rounded-lg border border-border bg-[var(--surface-elevated)] p-4 text-left',
+              'hover:bg-[var(--interactive-hover)] transition-colors'
+            )}
+          >
+            <div className="typography-ui-label text-foreground">{t('settings.view.home.cards.providers.title')}</div>
+            <div className="typography-micro text-muted-foreground/70">{t('settings.view.home.cards.providers.description')}</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpen('agents')}
+            className={cn(
+              'rounded-lg border border-border bg-[var(--surface-elevated)] p-4 text-left',
+              'hover:bg-[var(--interactive-hover)] transition-colors'
+            )}
+          >
+            <div className="typography-ui-label text-foreground">{t('settings.view.home.cards.agents.title')}</div>
+            <div className="typography-micro text-muted-foreground/70">{t('settings.view.home.cards.agents.description')}</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpen('skills.catalog')}
+            className={cn(
+              'rounded-lg border border-border bg-[var(--surface-elevated)] p-4 text-left',
+              'hover:bg-[var(--interactive-hover)] transition-colors'
+            )}
+          >
+            <div className="typography-ui-label text-foreground">{t('settings.view.home.cards.skillsCatalog.title')}</div>
+            <div className="typography-micro text-muted-foreground/70">{t('settings.view.home.cards.skillsCatalog.description')}</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpen('mcp')}
+            className={cn(
+              'rounded-lg border border-border bg-[var(--surface-elevated)] p-4 text-left',
+              'hover:bg-[var(--interactive-hover)] transition-colors'
+            )}
+          >
+            <div className="typography-ui-label text-foreground">{t('settings.view.home.cards.mcp.title')}</div>
+            <div className="typography-micro text-muted-foreground/70">{t('settings.view.home.cards.mcp.description')}</div>
+          </button>
+
+          {!sdeMode && (
+            <button
+              type="button"
+              onClick={() => onOpen('usage')}
+              className={cn(
+                'rounded-lg border border-border bg-[var(--surface-elevated)] p-4 text-left',
+                'hover:bg-[var(--interactive-hover)] transition-colors'
+              )}
+            >
+              <div className="typography-ui-label text-foreground">{t('settings.view.home.cards.usage.title')}</div>
+              <div className="typography-micro text-muted-foreground/70">{t('settings.view.home.cards.usage.description')}</div>
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const ManagedBadge: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <span className="typography-micro rounded-full border border-[var(--interactive-border)] bg-[var(--surface-elevated)] px-2 py-0.5 text-muted-foreground">
+    {children}
+  </span>
+);
+
+const SdeManagedSidebar: React.FC<{
+  icon: IconName;
+  title: string;
+  metadata: string;
+  onItemSelect?: () => void;
+}> = ({ icon, title, metadata, onItemSelect }) => (
+  <SettingsSidebarLayout
+    header={(
+      <div className="border-b px-3 pb-3 pt-4" style={{ borderColor: 'var(--interactive-border)' }}>
+        <h2 className="typography-ui-label font-semibold text-foreground">Managed by Attexa SDE</h2>
+        <p className="typography-micro mt-1 text-muted-foreground">Tenant policy controls this surface.</p>
+      </div>
+    )}
+  >
+    <SettingsSidebarItem
+      title={title}
+      metadata={metadata}
+      selected
+      onSelect={() => onItemSelect?.()}
+      icon={<Icon name={icon} className="h-4 w-4 flex-shrink-0 text-muted-foreground/70" />}
+    />
+  </SettingsSidebarLayout>
+);
+
+const SdePluginsSidebar: React.FC<{ onItemSelect?: () => void }> = ({ onItemSelect }) => (
+  <SdeManagedSidebar icon="code-box" title="strata-opencode" metadata="Receipt plugin" onItemSelect={onItemSelect} />
+);
+
+const SdeProvidersSidebar: React.FC<{ onItemSelect?: () => void }> = ({ onItemSelect }) => (
+  <SdeManagedSidebar icon="cloud" title="Amazon Bedrock" metadata="Claude Opus 4.7" onItemSelect={onItemSelect} />
+);
+
+const SdePluginsPage: React.FC = () => (
+  <div className="h-full overflow-auto bg-background">
+    <div className="mx-auto w-full max-w-3xl space-y-6 px-6 py-8">
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="typography-ui-header font-semibold text-foreground">Strata OpenCode Receipt Plugin</h2>
+          <ManagedBadge>Managed</ManagedBadge>
+          <ManagedBadge>Required</ManagedBadge>
+        </div>
+        <p className="typography-ui text-muted-foreground">
+          Attexa SDE loads the Strata/OpenCode receipt plugin as part of the governed workstation image. Arbitrary plugin installs, registry lookups, updates, and edits are disabled for this POC.
+        </p>
+      </div>
+
+      <div className="rounded-lg border border-border bg-[var(--surface-elevated)] p-4">
+        <dl className="grid gap-3 typography-meta sm:grid-cols-[160px_1fr]">
+          <dt className="text-muted-foreground">Plugin</dt>
+          <dd className="font-mono text-foreground">strata-opencode</dd>
+          <dt className="text-muted-foreground">Receipt mode</dt>
+          <dd className="text-foreground">Observed L1 local witnesses</dd>
+          <dt className="text-muted-foreground">Artifact root</dt>
+          <dd className="font-mono text-foreground">/workspace/.strata/opencode</dd>
+          <dt className="text-muted-foreground">Policy</dt>
+          <dd className="text-foreground">Tenant-managed; changes require image/deployment approval.</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+);
+
+const SdeProvidersPage: React.FC = () => (
+  <div className="h-full overflow-auto bg-background">
+    <div className="mx-auto w-full max-w-3xl space-y-6 px-6 py-8">
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="typography-ui-header font-semibold text-foreground">Amazon Bedrock</h2>
+          <ManagedBadge>Tenant managed</ManagedBadge>
+          <ManagedBadge>Enabled</ManagedBadge>
+        </div>
+        <p className="typography-ui text-muted-foreground">
+          Provider access is fixed by the Attexa SDE workstation policy for this POC. Developers use the approved Bedrock model through OpenCode; adding providers or API keys from Workbench is disabled.
+        </p>
+      </div>
+
+      <div className="rounded-lg border border-border bg-[var(--surface-elevated)] p-4">
+        <dl className="grid gap-3 typography-meta sm:grid-cols-[160px_1fr]">
+          <dt className="text-muted-foreground">Provider</dt>
+          <dd className="text-foreground">Amazon Bedrock</dd>
+          <dt className="text-muted-foreground">Default model</dt>
+          <dd className="text-foreground">Claude Opus 4.7</dd>
+          <dt className="text-muted-foreground">Credential source</dt>
+          <dd className="text-foreground">AWS IAM and tenant runtime secrets</dd>
+          <dt className="text-muted-foreground">Policy</dt>
+          <dd className="text-foreground">Hardcoded for the customer perimeter POC.</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+);
+
+const SdeSkillsCatalogPage: React.FC = () => (
+  <div className="h-full overflow-auto bg-background">
+    <div className="mx-auto w-full max-w-3xl space-y-6 px-6 py-8">
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="typography-ui-header font-semibold text-foreground">Attexa Skills Catalog</h2>
+          <ManagedBadge>Coming soon</ManagedBadge>
+        </div>
+        <p className="typography-ui text-muted-foreground">
+          The public upstream catalog is disabled in Attexa SDE mode. This page will become a curated Attexa catalog with vetted skills, signed manifests, and receipt-aware installation flows.
+        </p>
+      </div>
+
+      <div className="rounded-lg border border-border bg-[var(--surface-elevated)] p-4">
+        <div className="typography-ui-label font-medium text-foreground">Current policy</div>
+        <p className="typography-meta mt-1 text-muted-foreground">
+          Installed skills remain visible in the Skills section. Catalog browsing, external repositories, and one-click installs are intentionally unavailable until the Attexa catalog is policy-backed.
+        </p>
+      </div>
+    </div>
+  </div>
+);
+
 export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile, isWindowed, visiblePageSlugs, initialMobileStage = 'nav' }) => {
   const { t } = useI18n();
   const deviceInfo = useDeviceInfo();
@@ -274,6 +497,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
     return isDesktopShell() && typeof window !== 'undefined'
       && (window as unknown as { __OPENCHAMBER_PLATFORM__?: string }).__OPENCHAMBER_PLATFORM__ === 'win32';
   }, []);
+  const sdeMode = React.useMemo(() => isAttexaSdeUiMode(), []);
 
   // keep platform check available for future window chrome tweaks
 
@@ -286,8 +510,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
       .filter((page) => !allowedPages || allowedPages.has(page.slug))
       .filter((page) => isPageAvailable(page, runtimeCtx))
       .filter((page) => !(runtimeCtx.isVSCode && page.slug === 'projects'))
-      .filter((page) => !(isMobile && page.slug === 'shortcuts'));
-  }, [runtimeCtx, isMobile, visiblePageSlugs]);
+      .filter((page) => !(isMobile && page.slug === 'shortcuts'))
+      .filter((page) => !sdeMode || sdeSettingsAllowlist.has(page.slug));
+  }, [runtimeCtx, isMobile, visiblePageSlugs, sdeMode]);
+
+  React.useEffect(() => {
+    if (!sdeMode || sdeSettingsAllowlist.has(settingsSlug)) {
+      return;
+    }
+    setSettingsPage('appearance');
+  }, [sdeMode, setSettingsPage, settingsSlug]);
 
   const sortedFilteredPages = React.useMemo(() => {
     const rank = new Map<SettingsPageSlug, number>(pageOrder.map((s, i) => [s, i]));
@@ -316,18 +548,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
       void useMcpConfigStore.getState().loadMcpConfigs();
       return;
     }
-    if (settingsSlug === 'plugins') {
+    if (settingsSlug === 'plugins' && !sdeMode) {
       void usePluginsStore.getState().loadPlugins();
       return;
     }
-    if (settingsSlug === 'skills.installed' || settingsSlug === 'skills.catalog') {
+    if (settingsSlug === 'skills.installed') {
+      void useSkillsStore.getState().loadSkills();
+      return;
+    }
+    if (settingsSlug === 'skills.catalog' && !sdeMode) {
       void useSkillsStore.getState().loadSkills();
       void useSkillsCatalogStore.getState().loadCatalog();
     }
     if (settingsSlug === 'snippets') {
       void useSnippetsStore.getState().loadSnippets();
     }
-  }, [activeProjectId, isSettingsDialogOpen, isWindowed, runtimeCtx.isVSCode, settingsSlug]);
+  }, [activeProjectId, isSettingsDialogOpen, isWindowed, runtimeCtx.isVSCode, sdeMode, settingsSlug]);
 
   const openPage = React.useCallback((slug: SettingsPageSlug) => {
     setSettingsPage(slug);
@@ -624,6 +860,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
   }, [t]);
 
   const renderPageSidebar = React.useCallback((slug: SettingsPageSlug, opts: { onItemSelect?: () => void }) => {
+    if (sdeMode && !sdeSettingsAllowlist.has(slug)) {
+      return null;
+    }
+
     switch (slug) {
       case 'projects':
         return <ProjectsSidebar onItemSelect={opts.onItemSelect} />;
@@ -634,10 +874,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
       case 'mcp':
         return <McpSidebar onItemSelect={opts.onItemSelect} />;
       case 'plugins':
+        if (sdeMode) return <SdePluginsSidebar onItemSelect={opts.onItemSelect} />;
         return <PluginsSidebar onItemSelect={opts.onItemSelect} />;
       case 'skills.installed':
         return <SkillsSidebar onItemSelect={opts.onItemSelect} />;
       case 'providers':
+        if (sdeMode) return <SdeProvidersSidebar onItemSelect={opts.onItemSelect} />;
         return <ProvidersSidebar onItemSelect={opts.onItemSelect} />;
       case 'usage':
         return <UsageSidebar onItemSelect={opts.onItemSelect} />;
@@ -648,15 +890,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
       default:
         return null;
     }
-  }, []);
+  }, [sdeMode]);
 
   const renderPageContent = React.useCallback((slug: SettingsPageSlug) => {
+    if (sdeMode && !sdeSettingsAllowlist.has(slug)) {
+      return renderUnavailable();
+    }
+
     const meta = getSettingsPageMeta(slug);
     if (meta && !isPageAvailable(meta, runtimeCtx)) {
       return renderUnavailable();
     }
 
     switch (slug) {
+      case 'home':
+        return <SettingsHome onOpen={openPage} sdeMode={sdeMode} />;
       case 'projects':
         return <ProjectsPage />;
       case 'remote-instances':
@@ -670,12 +918,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
       case 'mcp':
         return <McpPage />;
       case 'plugins':
+        if (sdeMode) return <SdePluginsPage />;
         return <PluginsPage />;
       case 'skills.installed':
         return <SkillsPage view="installed" />;
       case 'skills.catalog':
+        if (sdeMode) return <SdeSkillsCatalogPage />;
         return <SkillsPage view="catalog" />;
       case 'providers':
+        if (sdeMode) return <SdeProvidersPage />;
         return <ProvidersPage />;
       case 'usage':
         return <UsagePage />;
@@ -702,11 +953,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
         const section = openChamberSectionBySlug[slug] ?? 'visual';
         return <OpenChamberPage section={section} />;
       }
-      case 'home':
       default:
         return null;
     }
-  }, [openChamberSectionBySlug, renderUnavailable, runtimeCtx, t]);
+  }, [openChamberSectionBySlug, openPage, renderUnavailable, runtimeCtx, t, sdeMode]);
 
   // Mobile: if opened via deep-link / palette to a non-home page, jump into it once.
   React.useEffect(() => {
@@ -1035,7 +1285,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onClose, forceMobile
 
   const renderDesktopContent = () => {
     if (!activePageMeta || settingsSlug === 'home') {
-      return null;
+      return <SettingsHome onOpen={openPage} sdeMode={sdeMode} />;
     }
 
     if (activePageMeta.kind === 'split') {

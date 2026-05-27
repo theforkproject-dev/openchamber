@@ -9,34 +9,39 @@ export OPENCODE_CONFIG_DIR
 SSH_DIR="${HOME}/.ssh"
 SSH_PRIVATE_KEY_PATH="${SSH_DIR}/id_ed25519"
 SSH_PUBLIC_KEY_PATH="${SSH_PRIVATE_KEY_PATH}.pub"
+ATTEXA_SDE_ENABLED="${ATTEXA_SDE_MODE:-${STRATA_SDE_MODE:-false}}"
 
 mkdir -p "${SSH_DIR}"
-if ! chmod 700 "${SSH_DIR}" 2>/dev/null; then
-  echo "[entrypoint] warning: cannot chmod ${SSH_DIR}, continuing with existing permissions"
-fi
+if [ "${ATTEXA_SDE_ENABLED}" = "true" ] || [ "${ATTEXA_SDE_ENABLED}" = "1" ]; then
+  echo "[entrypoint] Attexa SDE mode enabled, skipping SSH key generation"
+else
+  if ! chmod 700 "${SSH_DIR}" 2>/dev/null; then
+    echo "[entrypoint] warning: cannot chmod ${SSH_DIR}, continuing with existing permissions"
+  fi
 
-if [ ! -f "${SSH_PRIVATE_KEY_PATH}" ] || [ ! -f "${SSH_PUBLIC_KEY_PATH}" ]; then
-  if [ ! -w "${SSH_DIR}" ]; then
-    echo "[entrypoint] warning: ssh key missing and ${SSH_DIR} is not writable, continuing without SSH key" >&2
-  else
-    echo "[entrypoint] generating SSH key..."
-    if ! ssh-keygen -t ed25519 -N "" -f "${SSH_PRIVATE_KEY_PATH}" >/dev/null 2>&1; then
-      echo "[entrypoint] warning: failed to generate SSH key, continuing without SSH key" >&2
+  if [ ! -f "${SSH_PRIVATE_KEY_PATH}" ] || [ ! -f "${SSH_PUBLIC_KEY_PATH}" ]; then
+    if [ ! -w "${SSH_DIR}" ]; then
+      echo "[entrypoint] warning: ssh key missing and ${SSH_DIR} is not writable, continuing without SSH key" >&2
+    else
+      echo "[entrypoint] generating SSH key..."
+      if ! ssh-keygen -t ed25519 -N "" -f "${SSH_PRIVATE_KEY_PATH}" >/dev/null 2>&1; then
+        echo "[entrypoint] warning: failed to generate SSH key, continuing without SSH key" >&2
+      fi
     fi
   fi
-fi
 
-if ! chmod 600 "${SSH_PRIVATE_KEY_PATH}" 2>/dev/null; then
-  echo "[entrypoint] warning: cannot chmod ${SSH_PRIVATE_KEY_PATH}, continuing"
-fi
+  if ! chmod 600 "${SSH_PRIVATE_KEY_PATH}" 2>/dev/null; then
+    echo "[entrypoint] warning: cannot chmod ${SSH_PRIVATE_KEY_PATH}, continuing"
+  fi
 
-if ! chmod 644 "${SSH_PUBLIC_KEY_PATH}" 2>/dev/null; then
-  echo "[entrypoint] warning: cannot chmod ${SSH_PUBLIC_KEY_PATH}, continuing"
-fi
+  if ! chmod 644 "${SSH_PUBLIC_KEY_PATH}" 2>/dev/null; then
+    echo "[entrypoint] warning: cannot chmod ${SSH_PUBLIC_KEY_PATH}, continuing"
+  fi
 
-if [ -f "${SSH_PUBLIC_KEY_PATH}" ]; then
-  echo "[entrypoint] SSH public key:"
-  cat "${SSH_PUBLIC_KEY_PATH}"
+  if [ -f "${SSH_PUBLIC_KEY_PATH}" ]; then
+    echo "[entrypoint] SSH public key:"
+    cat "${SSH_PUBLIC_KEY_PATH}"
+  fi
 fi
 
 # Handle UI password environment variables. UI_PASSWORD is kept as a legacy
@@ -50,7 +55,9 @@ if [ -n "${OPENCHAMBER_UI_PASSWORD:-}" ]; then
   echo "[entrypoint] UI password set, enabling authentication"
 fi
 
-if [ "${OH_MY_OPENCODE:-false}" = "true" ]; then
+if [ "${ATTEXA_SDE_ENABLED}" = "true" ] || [ "${ATTEXA_SDE_ENABLED}" = "1" ]; then
+  echo "[entrypoint] Attexa SDE mode enabled, skipping runtime package installs"
+elif [ "${OH_MY_OPENCODE:-false}" = "true" ]; then
   OMO_CONFIG_FILE="${OPENCODE_CONFIG_DIR}/oh-my-opencode.json"
 
   if [ ! -f "${OMO_CONFIG_FILE}" ]; then

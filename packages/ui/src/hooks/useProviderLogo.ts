@@ -98,14 +98,14 @@ export function useProviderLogo(providerId: string | null | undefined): UseProvi
     const hasLocalLogo = Boolean(localResolvedId);
     const localLogoSrc = localResolvedId ? LOCAL_PROVIDER_LOGO_MAP.get(localResolvedId) ?? null : null;
 
-    const [source, setSource] = useState<LogoSource>(hasLocalLogo ? 'local' : 'remote');
+    const [source, setSource] = useState<LogoSource>(hasLocalLogo ? 'local' : 'none');
 
     useEffect(() => {
-        setSource(hasLocalLogo ? 'local' : 'remote');
+        setSource(hasLocalLogo ? 'local' : 'none');
     }, [hasLocalLogo, localResolvedId, remoteResolvedId]);
 
     const handleError = useCallback(() => {
-        setSource((current) => (current === 'local' && hasLocalLogo ? 'remote' : 'none'));
+        setSource('none');
     }, [hasLocalLogo]);
 
     if (!localResolvedId && !remoteResolvedId) {
@@ -115,14 +115,6 @@ export function useProviderLogo(providerId: string | null | undefined): UseProvi
     if (source === 'local' && localLogoSrc) {
         return {
             src: localLogoSrc,
-            onError: handleError,
-            hasLogo: true,
-        };
-    }
-
-    if (source === 'remote' && remoteResolvedId) {
-        return {
-            src: `https://models.dev/logos/${remoteResolvedId}.svg`,
             onError: handleError,
             hasLogo: true,
         };

@@ -1,3 +1,5 @@
+import { createAttexaSdeRouteGuard, isAttexaSdeMode } from '../attexa/sde-mode.js';
+
 export const createBootstrapRuntime = (dependencies) => {
   const {
     createUiAuth,
@@ -100,6 +102,11 @@ export const createBootstrapRuntime = (dependencies) => {
       readSettingsFromDiskMigrated,
       normalizeTunnelSessionTtlMs,
     });
+
+    if (isAttexaSdeMode(process.env)) {
+      console.log('Attexa SDE mode enabled: high-risk OpenChamber routes are disabled');
+      app.use(createAttexaSdeRouteGuard(process.env));
+    }
 
     registerTtsRoutes(app, { sayTTSCapability });
 

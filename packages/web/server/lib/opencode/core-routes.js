@@ -642,6 +642,24 @@ export const registerAuthAndAccessRoutes = (app, dependencies) => {
     }
   });
 
+  app.get('/auth/logout', (req, res) => {
+    const requestScope = tunnelAuthController.classifyRequestScope(req);
+    if (requestScope === 'tunnel' || requestScope === 'unknown-public') {
+      tunnelAuthController.clearTunnelSessionCookie(req, res);
+      return res.redirect('/');
+    }
+    return uiAuthController.handleSessionDestroy(req, res);
+  });
+
+  app.post('/auth/logout', (req, res) => {
+    const requestScope = tunnelAuthController.classifyRequestScope(req);
+    if (requestScope === 'tunnel' || requestScope === 'unknown-public') {
+      tunnelAuthController.clearTunnelSessionCookie(req, res);
+      return res.json({ authenticated: false, scope: 'tunnel' });
+    }
+    return uiAuthController.handleSessionDestroy(req, res);
+  });
+
   app.get('/auth/passkey/status', (req, res) => {
     const requestScope = tunnelAuthController.classifyRequestScope(req);
     if (requestScope === 'tunnel' || requestScope === 'unknown-public') {

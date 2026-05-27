@@ -14,6 +14,8 @@ RUN bun install --frozen-lockfile --ignore-scripts
 FROM deps AS builder
 WORKDIR /app
 COPY . .
+ARG ATTEXA_SDE_MODE=0
+ENV VITE_ATTEXA_SDE_MODE=${ATTEXA_SDE_MODE}
 RUN bun run build:web
 
 FROM oven/bun:1.3.14 AS runtime

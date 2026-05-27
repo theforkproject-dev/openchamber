@@ -39,6 +39,7 @@ import { getCurrentIntlLocale, useI18n } from '@/lib/i18n';
 import { useOpenCodeReadiness } from '@/hooks/useOpenCodeReadiness';
 import { eventMatchesShortcut, getEffectiveShortcutCombo, normalizeCombo } from '@/lib/shortcuts';
 import { markStartupTrace } from '@/lib/startupTrace';
+import { ATTEXA_SDE_MODEL_ID, ATTEXA_SDE_PROVIDER_ID, isAttexaSdeApprovedModel, isAttexaSdeUiMode } from '@/lib/attexa/sdeMode';
 
 type IconComponent = IconName;
 
@@ -384,6 +385,15 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
     // Separate state for agent selector to avoid conflict with model selector
     const [isAgentSelectorOpen, setIsAgentSelectorOpen] = React.useState(false);
     const { favoriteModelsList, recentModelsList } = useModelLists();
+    const sdeMode = React.useMemo(() => isAttexaSdeUiMode(), []);
+    const sdeFavoriteModelsList = React.useMemo(
+        () => favoriteModelsList.filter((entry) => !sdeMode || isAttexaSdeApprovedModel(entry.providerID, entry.modelID)),
+        [favoriteModelsList, sdeMode],
+    );
+    const sdeRecentModelsList = React.useMemo(
+        () => recentModelsList.filter((entry) => !sdeMode || isAttexaSdeApprovedModel(entry.providerID, entry.modelID)),
+        [recentModelsList, sdeMode],
+    );
 
     const { isMobile: deviceIsMobile } = useDeviceInfo();
     // The composer decides whether it renders the mobile layout from the UI
@@ -541,9 +551,28 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
     const currentProvider = getCurrentProvider();
     const models = Array.isArray(currentProvider?.models) ? currentProvider.models : [];
 
+    const sdeScopedProviders = React.useMemo(() => {
+        if (!sdeMode) {
+            return providers;
+        }
+
+        const provider = providers.find((entry) => entry.id === ATTEXA_SDE_PROVIDER_ID);
+        if (!provider) {
+            return [];
+        }
+
+        const providerModels = Array.isArray(provider.models) ? provider.models : [];
+        const model = providerModels.find((entry: ProviderModel) => entry.id === ATTEXA_SDE_MODEL_ID);
+        if (!model) {
+            return [];
+        }
+
+        return [{ ...provider, models: [model] }];
+    }, [providers, sdeMode]);
+
     const visibleProviders = React.useMemo(() => {
         const result: typeof providers = [];
-        for (const provider of providers) {
+        for (const provider of sdeScopedProviders) {
             const providerModels = Array.isArray(provider.models) ? provider.models : [];
             const visibleModels = providerModels.filter((model: ProviderModel) => {
                 const modelId = typeof model?.id === 'string' ? model.id : '';
@@ -556,7 +585,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
             }
         }
         return result;
-    }, [providers, hiddenModels]);
+    }, [sdeScopedProviders, hiddenModels]);
 
     const normalizeModelSearchValue = React.useCallback((value: string) => {
         const lower = value.toLowerCase().trim();
@@ -688,6 +717,10 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
                 return 'model-missing';
             }
 
+            if (sdeMode && !isAttexaSdeApprovedModel(providerId, modelId)) {
+                return 'model-missing';
+            }
+
             const provider = providers.find(p => p.id === providerId);
             if (!provider) {
                 return 'provider-missing';
@@ -717,7 +750,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
 
             return 'applied';
         },
-        [providers, currentProviderId, currentModelId, setProvider, setModel, currentSessionId, saveAgentModelForSession, saveSessionModelSelection],
+        [providers, currentProviderId, currentModelId, setProvider, setModel, currentSessionId, saveAgentModelForSession, saveSessionModelSelection, sdeMode],
     );
 
     const getModelVariantOptions = React.useCallback((providerId: string, modelId: string) => {
@@ -772,6 +805,19 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
         }
         return liveConfigAgentName || currentAgentName;
     }, [currentAgentName, currentSessionId]);
+
+    React.useEffect(() => {
+        if (!sdeMode) {
+            return;
+        }
+        if (providers.length === 0) {
+            return;
+        }
+        if (isAttexaSdeApprovedModel(currentProviderId, currentModelId)) {
+            return;
+        }
+        void tryApplyModelSelection(ATTEXA_SDE_PROVIDER_ID, ATTEXA_SDE_MODEL_ID, resolveLiveAgentName() ?? undefined);
+    }, [currentModelId, currentProviderId, providers.length, resolveLiveAgentName, sdeMode, tryApplyModelSelection]);
 
     const commitVariantSelectionForModel = React.useCallback((providerId: string, modelId: string, variant: string | undefined, agentNameOverride?: string | null) => {
         const variantOptions = getModelVariantOptions(providerId, modelId);
@@ -1244,6 +1290,10 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
     ) => {
         try {
             const effectiveAgentName = options?.agentName ?? resolveLiveAgentName() ?? undefined;
+            if (sdeMode && !isAttexaSdeApprovedModel(providerId, modelId)) {
+                console.error('[ModelControls] SDE model policy rejected selection:', { providerId, modelId });
+                return;
+            }
             const result = options?.applyVariant
                 ? applyModelSelectionWithVariant(providerId, modelId, options.variant, effectiveAgentName)
                 : tryApplyModelSelection(providerId, modelId, effectiveAgentName);
@@ -1564,7 +1614,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
         if (!isCompact) return null;
 
         const normalizedQuery = mobileModelQuery.trim();
-        const filteredFavorites = favoriteModelsList.filter(({ model, providerID }) => {
+        const filteredFavorites = sdeFavoriteModelsList.filter(({ model, providerID }) => {
             const provider = providers.find((entry) => entry.id === providerID);
             const providerName = provider?.name || providerID;
             const modelName = getModelDisplayName(model);
@@ -1573,7 +1623,7 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
                 || matchesModelSearch(providerName, normalizedQuery);
         });
 
-        const filteredRecents = recentModelsList.filter(({ model, providerID }) => {
+        const filteredRecents = sdeRecentModelsList.filter(({ model, providerID }) => {
             const provider = providers.find((entry) => entry.id === providerID);
             const providerName = provider?.name || providerID;
             const modelName = getModelDisplayName(model);
@@ -2336,22 +2386,24 @@ export const ModelControls: React.FC<ModelControlsProps> = ({
                             alignOffset={-40}
                             onKeyDownCapture={handleModelShortcutKeyDownCapture}
                         >
-                            <div className="p-1 border-b border-border/40">
-                                <button
-                                    type="button"
-                                    onClick={openAddProviderSettings}
-                                    className="typography-meta group flex w-full items-center gap-1 rounded-md px-2 py-1.5 cursor-pointer hover:bg-interactive-hover/50"
-                                >
-                                    <span className="flex size-4 items-center justify-center text-muted-foreground">
-                                        <Icon name="add" className="size-4 -mr-0.5" />
-                                    </span>
-                                    <span className="font-medium text-foreground">{t('chat.modelControls.addNewProvider')}</span>
-                                </button>
-                            </div>
+                            {!sdeMode && (
+                                <div className="p-1 border-b border-border/40">
+                                    <button
+                                        type="button"
+                                        onClick={openAddProviderSettings}
+                                        className="typography-meta group flex w-full items-center gap-1 rounded-md px-2 py-1.5 cursor-pointer hover:bg-interactive-hover/50"
+                                    >
+                                        <span className="flex size-4 items-center justify-center text-muted-foreground">
+                                            <Icon name="add" className="size-4 -mr-0.5" />
+                                        </span>
+                                        <span className="font-medium text-foreground">{t('chat.modelControls.addNewProvider')}</span>
+                                    </button>
+                                </div>
+                            )}
                             <ModelPickerList
-                                providers={providers as ModelPickerProvider[]}
-                                favoriteModels={favoriteModelsList}
-                                recentModels={recentModelsList}
+                                providers={visibleProviders as ModelPickerProvider[]}
+                                favoriteModels={sdeFavoriteModelsList}
+                                recentModels={sdeRecentModelsList}
                                 modelsMetadata={useConfigStore.getState().modelsMetadata}
                                 searchQuery={desktopModelQuery}
                                 onSearchQueryChange={setDesktopModelQuery}

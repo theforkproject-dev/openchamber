@@ -1,3 +1,5 @@
+import { isAttexaSdeMode } from '../attexa/sde-mode.js';
+
 export const createStartupPipelineRuntime = (dependencies) => {
   const {
     createTerminalRuntime,
@@ -56,22 +58,24 @@ export const createStartupPipelineRuntime = (dependencies) => {
       dictationModelsDir,
     } = options;
 
-    const terminalRuntime = createTerminalRuntime({
-      app,
-      server,
-      express,
-      fs,
-      path,
-      uiAuthController,
-      buildAugmentedPath,
-      searchPathFor,
-      isExecutable,
-      isRequestOriginAllowed,
-      rejectWebSocketUpgrade,
-      TERMINAL_INPUT_WS_HEARTBEAT_INTERVAL_MS: terminalHeartbeatIntervalMs,
-      TERMINAL_INPUT_WS_REBIND_WINDOW_MS: terminalRebindWindowMs,
-      TERMINAL_INPUT_WS_MAX_REBINDS_PER_WINDOW: terminalMaxRebindsPerWindow,
-    });
+    const terminalRuntime = isAttexaSdeMode(process.env)
+      ? { dispose: () => {} }
+      : createTerminalRuntime({
+          app,
+          server,
+          express,
+          fs,
+          path,
+          uiAuthController,
+          buildAugmentedPath,
+          searchPathFor,
+          isExecutable,
+          isRequestOriginAllowed,
+          rejectWebSocketUpgrade,
+          TERMINAL_INPUT_WS_HEARTBEAT_INTERVAL_MS: terminalHeartbeatIntervalMs,
+          TERMINAL_INPUT_WS_REBIND_WINDOW_MS: terminalRebindWindowMs,
+          TERMINAL_INPUT_WS_MAX_REBINDS_PER_WINDOW: terminalMaxRebindsPerWindow,
+        });
 
     const dictationRuntime = createDictationRuntime({
       app,
