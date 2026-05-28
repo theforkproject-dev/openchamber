@@ -102,6 +102,7 @@ export const BehaviorPage: React.FC = () => {
   const [responseStyleEnabled, setResponseStyleEnabled] = React.useState(DEFAULT_BEHAVIOR_SETTINGS.responseStyleEnabled);
   const [responseStylePreset, setResponseStylePreset] = React.useState<ResponseStyleValue>(DEFAULT_BEHAVIOR_SETTINGS.responseStylePreset);
   const [responseStyleCustomInstructions, setResponseStyleCustomInstructions] = React.useState(DEFAULT_BEHAVIOR_SETTINGS.responseStyleCustomInstructions);
+  const [managedPrompt, setManagedPrompt] = React.useState('');
   const [isLoading, setIsLoading] = React.useState(true);
   const [isSaving, setIsSaving] = React.useState(false);
   const [initialPrompt, setInitialPrompt] = React.useState('');
@@ -147,8 +148,16 @@ export const BehaviorPage: React.FC = () => {
 
         if (!nextSettings.prompt.trim() && agentsMdRes.ok) {
           const agentsData = await agentsMdRes.json();
+          if (typeof agentsData.managedContent === 'string') {
+            setManagedPrompt(agentsData.managedContent);
+          }
           if (typeof agentsData.content === 'string') {
             nextSettings = { ...nextSettings, prompt: agentsData.content };
+          }
+        } else if (agentsMdRes.ok) {
+          const agentsData = await agentsMdRes.json().catch(() => null);
+          if (typeof agentsData?.managedContent === 'string') {
+            setManagedPrompt(agentsData.managedContent);
           }
         }
 
@@ -268,6 +277,17 @@ export const BehaviorPage: React.FC = () => {
         settingsItem="behavior.system-prompt"
         contentClassName="space-y-3"
       >
+        {managedPrompt && (
+          <div className="rounded-lg border border-[var(--interactive-border)] bg-[var(--surface-elevated)] p-3">
+            <div className="typography-ui-label font-medium text-foreground">Managed Attexa SDE context</div>
+            <p className="typography-meta mt-1 text-muted-foreground">
+              This identity/context is controlled by Attexa Workbench and is prepended to OpenCode behavior. Your editable instructions below are preserved separately.
+            </p>
+            <pre className="mt-3 max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-[var(--surface-muted)] p-3 typography-micro text-muted-foreground">
+              {managedPrompt}
+            </pre>
+          </div>
+        )}
         <Textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}

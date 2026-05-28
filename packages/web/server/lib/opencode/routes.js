@@ -2,6 +2,8 @@ import { createProjectIdFromPath } from '../projects/project-id.js';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { isAttexaSdeMode } from '../attexa/sde-mode.js';
+import { ATTEXA_SDE_MANAGED_CONTEXT, ensureAttexaSdeAgentsMd, writeAttexaSdeUserAgentsMd } from '../attexa/sde-behavior.js';
 
 export const registerOpenCodeRoutes = (app, dependencies) => {
   const {
@@ -527,6 +529,18 @@ export const registerOpenCodeRoutes = (app, dependencies) => {
 
   app.get('/api/behavior/agents-md', async (_req, res) => {
     try {
+      if (isAttexaSdeMode(process.env)) {
+        const result = await ensureAttexaSdeAgentsMd({ fs, path, agentsMdPath: AGENTS_MD_PATH });
+        return res.json({
+          content: result?.userContent || '',
+          managedContent: ATTEXA_SDE_MANAGED_CONTEXT,
+          composedContent: result?.content || '',
+          userPath: result?.userPath,
+          exists: Boolean(result?.userContent),
+          managed: true,
+        });
+      }
+
       try {
         await fs.promises.access(AGENTS_MD_PATH);
       } catch {
@@ -546,6 +560,22 @@ export const registerOpenCodeRoutes = (app, dependencies) => {
 
       if (content.length > MAX_BEHAVIOR_PROMPT_SIZE) {
         return res.status(413).json({ error: `Content exceeds maximum size of ${MAX_BEHAVIOR_PROMPT_SIZE} bytes` });
+      }
+
+      if (isAttexaSdeMode(process.env)) {
+        const result = await writeAttexaSdeUserAgentsMd({ fs, path, agentsMdPath: AGENTS_MD_PATH, content });
+        try {
+          await refreshOpenCodeAfterConfigChange('Attexa SDE behavior updated');
+        } catch {
+        }
+        return res.json({
+          success: true,
+          content: result?.userContent || '',
+          managedContent: ATTEXA_SDE_MANAGED_CONTEXT,
+          composedContent: result?.content || '',
+          userPath: result?.userPath,
+          managed: true,
+        });
       }
 
       // Ensure parent directory exists

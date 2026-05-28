@@ -1,4 +1,5 @@
 import { isAttexaSdeMode } from '../attexa/sde-mode.js';
+import { ensureAttexaSdeAgentsMd } from '../attexa/sde-behavior.js';
 
 export const createStartupPipelineRuntime = (dependencies) => {
   const {
@@ -103,6 +104,13 @@ export const createStartupPipelineRuntime = (dependencies) => {
 
     setupProxy(app);
     scheduleOpenCodeApiDetection();
+    if (isAttexaSdeMode(process.env)) {
+      await ensureAttexaSdeAgentsMd({
+        fs,
+        path,
+        agentsMdPath: path.join(process.env.HOME || '/home/openchamber', '.config', 'opencode', 'AGENTS.md'),
+      });
+    }
     void bootstrapOpenCodeAtStartup();
 
     if (apiOnly) {
